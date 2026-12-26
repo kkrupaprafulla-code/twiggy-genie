@@ -1,130 +1,72 @@
-\# Twiggy Genie — Remote MCP Food Ordering Agent
+# Twiggy Genie
 
+Remote MCP food-ordering server (`/mcp`), Commerce API, and Genie web agent for **India AI Open Round 2**.
 
+- **Repository:** `https://github.com/kkrupaprafulla-code/twiggy-genie`
+- **Dataset:** `twiggy_genie_v1` (120 restaurants, 3,000 dishes, 40 sample intents)
 
-Order food safely over \*\*MCP (Streamable HTTP)\*\* or through \*\*Genie\*\*, Twiggy's web chat agent with visible tool-call traces and a live cart panel.
+## Quick Start
 
+### Backend (FastAPI + Streamable HTTP MCP)
 
+1. Enter `backend` and create/activate `.venv`:
+   - Windows: `python -m venv .venv` then `.\.venv\Scripts\Activate.ps1`
+2. Install dependencies: `pip install -r requirements.txt`
+3. Seed SQLite from `data/twiggy_genie_v1`: `python scripts/seed.py`
+4. Copy `backend/.env.example` to `backend/.env` and set `GEMINI_API_KEY` and `JWT_SECRET` (32+ chars).
+5. Start the server: `uvicorn app.main:app --reload --port 8000`
 
-\## Local Setup
+### Frontend (React + Vite)
 
+1. Enter `frontend`.
+2. Install dependencies: `npm install`
+3. Start dev server: `npm run dev` (opens on `http://localhost:5173/`)
 
+## Environment Variables (`backend/.env.example`)
 
-\### Backend (FastAPI + Remote MCP at `/mcp`)
+- `GEMINI_API_KEY` — Gemini API key used by Genie
+- `GROQ_API_KEY` — optional fallback key
+- `JWT_SECRET` — signing secret (32+ characters)
+- `DATABASE_URL` — `sqlite:///./twiggy.db`
 
-&#x20;   cd backend
+## Auth & Test Logins
 
-&#x20;   python -m venv .venv
+- **Sign up / Log in:** `POST /api/auth/signup` and `POST /api/auth/login` (per-user carts, confirmations, and orders).
+- **Eval test token:** `POST /api/eval/token` creates a fresh user for the requested profile and returns `{"token": "<jwt>"}`, usable as `Authorization: Bearer <jwt>` on `/api/*` and `/mcp`.
 
-&#x20;   .\\.venv\\Scripts\\Activate.ps1
+Example payload:
 
-&#x20;   pip install -r requirements.txt
+    {"diet": "veg", "allergens": ["peanuts"], "city": "Bengaluru", "budget": 500}
 
-&#x20;   python scripts/seed.py
+## MCP Tools (`/mcp`)
 
-&#x20;   cp .env.example .env   # add GEMINI\_API\_KEY and a 32+ char JWT\_SECRET
+- `search_restaurants`
+- `get_menu`
+- `add_to_cart`
+- `view_cart`
+- `preview_order` (returns a one-time, expiring `confirmation_id`)
+- `place_order` (requires `confirmation_id`; enforces `confirm_high_value=true` above ₹2,000)
+- `track_order`
+- `cancel_order`
 
-&#x20;   uvicorn app.main:app --reload --port 8000
+## Evaluation (`backend/scripts/run_evals.py`)
 
+Benchmarked 25 intents from `intents.json` with isolated `/api/eval/token` profiles:
 
+| Run | Passed | Avg Tool Calls | Avg Latency | Notes |
+| :--- | :---: | :---: | :---: | :--- |
+| Baseline | 7 / 25 (28.0%) | 1.00 | 3.89s | Parsed raw dict strings; single shared profile |
+| Fixed | 21 / 25 (84.0%) | 4.86 | 25.42s | Per-intent token + 5s pacing; 3x HTTP 500, 1x timeout |
 
-\### Frontend (React + Vite)
+## Feature Status
 
-&#x20;   cd frontend
+- **M1 Auth & Profile:** Done (JWT auth + `/api/eval/token` + per-user isolation)
+- **M2 Commerce API:** Done (filters, Haversine ETA, closed-restaurant block, time-based lifecycle)
+- **M3 MCP Server:** Done (`/mcp` Streamable HTTP, bearer auth, all 8 exact tools)
+- **M4 Genie Web App:** Done (chat, tool-call traces, live cart panel; streaming/G2/G3 not yet built)
+- **M5 Guardrails:** Done (code-level diet, allergen, single-restaurant cart, confirmation lock, >₹2,000 check)
+- **M6 Evals:** Done (`backend/scripts/run_evals.py` with before/after metrics)
 
-&#x20;   npm install
+## AI Usage Log
 
-&#x20;   npm run dev
-
-
-
-\## Getting a Test Token (Automated Tests \& MCP Clients)
-
-Create an isolated user profile and receive a Bearer token usable on both `/api/\*` and `/mcp`:
-
-
-
-&#x20;   curl -X POST http://127.0.0.1:8000/api/eval/token \\
-
-&#x20;     -H "Content-Type: application/json" \\
-
-&#x20;     -d '{"diet": "veg", "allergens": \["peanuts"], "city": "Bengaluru", "budget": 500}'
-
-
-
-Response:
-
-
-
-&#x20;   {"token": "<jwt-bearer-token>"}
-
-
-
-Pass `Authorization: Bearer <jwt-bearer-token>` to `/mcp` (Streamable HTTP) or any Commerce API endpoint.
-
-
-
-\## MCP Tools (`/mcp`)
-
-\- `search\_restaurants` — filter by city, cuisine, max ETA, open status
-
-\- `get\_menu` — filters out user diet/allergen violations automatically
-
-\- `add\_to\_cart` — enforces diet, allergen, open-restaurant, and single-restaurant cart rules
-
-\- `view\_cart` — returns items, subtotal, and budget status
-
-\- `preview\_order` — issues a one-time, expiring `confirmation\_id`
-
-\- `place\_order` — requires a valid `confirmation\_id` (and `confirm\_high\_value=true` above ₹2,000)
-
-\- `track\_order` — live time-based status (`PLACED -> ACCEPTED -> PREPARING -> OUT\_FOR\_DELIVERY -> DELIVERED`)
-
-\- `cancel\_order` — cancels orders before `OUT\_FOR\_DELIVERY`
-
-
-
-\## M6 Eval Results (`backend/scripts/run\_evals.py`)
-
-Ran 25 sample intents from `twiggy\_genie\_v1/intents.json` end-to-end against isolated `/api/eval/token` users:
-
-
-
-| Metric | Run 1 (Baseline) | Run 2 (Fixed) |
-
-| :--- | :---: | :---: |
-
-| Task Success | 7 / 25 (28.0%) | 21 / 25 (84.0%) |
-
-| Avg Tool Calls | 1.00 | 4.86 |
-
-| Avg Latency | 3.89s | 25.42s |
-
-| Failures | 18 | 4 (3x Gemini free-tier 500/RPM, 1x 45s timeout) |
-
-
-
-What changed between Run 1 and Run 2: Fixed `run\_evals.py` to extract the real intent message instead of raw JSON dict strings, created a fresh isolated `/api/eval/token` user per intent profile, and added a 5s pause + single retry to reduce Gemini free-tier rate-limit bursts.
-
-
-
-\## Feature Status
-
-\- \[x] M1: Auth \& per-user profile isolation (`/api/auth/signup`, `/api/auth/login`, `/api/eval/token`)
-
-\- \[x] M2: Commerce API (filters, Haversine ETA, closed-restaurant block, time-based order lifecycle)
-
-\- \[x] M3: Remote MCP server at `/mcp` with all 8 exact tools \& bearer auth
-
-\- \[x] M4: Genie React web app with tool-call traces \& live cart panel
-
-\- \[x] M5: Code-level guardrails (allergens, diet, closed restaurant, confirmation\_id lock, >₹2,000 re-confirm)
-
-\- \[x] M6: Reproducible evals script (`backend/scripts/run\_evals.py`) with honest metrics
-
-
-
-\## AI Usage Log
-
-Used Gemini to scaffold FastAPI models, MCP server wiring, React UI, and guardrail checks; verified, debugged, and benchmarked locally against `twiggy\_genie\_v1`.
-
+Used Gemini to scaffold FastAPI routes, MCP tool bindings, guardrail checks, and the React UI; manually verified multi-turn flows, fixed eval token isolation, and audited git history to exclude `.env` and SQLite files.
