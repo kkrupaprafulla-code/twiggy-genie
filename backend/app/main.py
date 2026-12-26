@@ -32,6 +32,15 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Twiggy Genie API", version="1.0.0", lifespan=lifespan)
 
+@app.get("/")
+def root():
+    return {
+        "service": "twiggy-genie",
+        "status": "ok",
+        "mcp": "/mcp",
+        "eval_token": "/api/eval/token",
+    }
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
