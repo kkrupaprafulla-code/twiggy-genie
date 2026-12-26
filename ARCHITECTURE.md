@@ -1,40 +1,22 @@
-\# Twiggy Genie Architecture
+# Twiggy Genie Architecture
 
+## System Flow
 
+- **React Genie UI** -> **FastAPI (`/api/*`)** -> **Commerce & Guardrails** -> **SQLite DB**
+- **External MCP Client** -> **Streamable HTTP (`/mcp`, Bearer Auth)** -> **Shared Commerce Service Layer**
 
-\## System Flow
+## Data Model
 
-&#x20;   \[React Genie UI] --> \[FastAPI /api/\*] --> \[Commerce \& Guardrails] --> \[SQLite DB]
+- **User:** `id`, `email`, `password_hash`, `city`, `address`, `diet`, `allergens`, `budget`
+- **Restaurant:** `id`, `name`, `city`, `cuisine`, `description`, `lat`, `lng`, `rating`, `open_hours`, `is_open`, `price_band`
+- **Dish:** `id`, `restaurant_id`, `name`, `veg_type`, `jain_friendly`, `spice_level`, `allergens`, `price`, `prep_minutes`, `rating`
+- **CartItem:** `id`, `user_id`, `restaurant_id`, `dish_id`, `quantity`
+- **OrderConfirmation:** `id` (UUID), `user_id`, `total_amount`, `requires_high_value_ack`, `expires_at`, `used`
+- **Order:** `id`, `user_id`, `restaurant_id`, `items`, `total_amount`, `cancelled`, `placed_at`
 
-&#x20;                             |
+## Key Design Trade-offs
 
-&#x20;   \[External MCP Client] --> \[/mcp (Streamable HTTP, Bearer Auth)] -----|
-
-
-
-\## Data Model
-
-\- User: id, email, password\_hash, city, address, diet, allergens, budget
-
-\- Restaurant: id, name, city, cuisine, description, lat, lng, rating, open\_hours, is\_open, price\_band
-
-\- Dish: id, restaurant\_id, name, veg\_type, jain\_friendly, spice\_level, allergens, price, prep\_minutes, rating
-
-\- CartItem: id, user\_id, restaurant\_id, dish\_id, quantity
-
-\- OrderConfirmation: id (UUID), user\_id, total\_amount, requires\_high\_value\_ack, expires\_at, used
-
-\- Order: id, user\_id, restaurant\_id, items, total\_amount, cancelled, placed\_at
-
-
-
-\## Key Design Trade-offs
-
-1\. Code-level Guardrails over Prompt-only Rules: Diet, allergen, closed-restaurant, single-restaurant cart, and `confirmation\_id` checks run inside `guardrails.py` / `commerce.py` before any DB write so prompt injections in restaurant descriptions cannot bypass them.
-
-2\. One-time `confirmation\_id` Lock: `place\_order` requires an unused, unexpired UUID created by `preview\_order`, ensuring the agent cannot silently place an order or replay a previous confirmation.
-
-3\. Time-based Order Lifecycle: Order status (`PLACED -> ACCEPTED -> PREPARING -> OUT\_FOR\_DELIVERY -> DELIVERED`) is computed dynamically from `placed\_at` elapsed time—zero background worker overhead on free-tier hosting.
-
-4\. Shared Service Layer: REST (`/api/\*`), Genie (`/api/chat`), and MCP (`/mcp`) all call `commerce.py`, guaranteeing identical validation rules across every client.
-
+1. **Code-level guardrails over prompt-only rules:** Diet, allergen, closed-restaurant, single-restaurant cart, and confirmation checks run in `guardrails.py` and `commerce.py` before any database write so injected restaurant descriptions cannot bypass them.
+2. **One-time confirmation ID lock:** `place_order` requires an unused, unexpired UUID issued by `preview_order`, preventing silent checkout or replay.
+3. **Time-based order lifecycle:** Statuses (`PLACED` -> `ACCEPTED` -> `PREPARING` -> `OUT_FOR_DELIVERY` -> `DELIVERED`) derive from elapsed time since `placed_at`, avoiding background workers on free hosting.
+4. **Shared service layer:** REST (`/api/*`), Genie (`/api/chat`), and MCP (`/mcp`) all call `commerce.py` for identical validation.
